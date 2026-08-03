@@ -86,6 +86,9 @@ public class KitServiceImpl implements KitService {
         }
 
         for (String ordenId : ordenIds) {
+            if (ordenId == null || ordenId.isBlank()) {
+                throw new AppException(HttpStatus.BAD_REQUEST, "El identificador de la orden es requerido.");
+            }
             Orden orden = ordenRepository.findById(ordenId)
                     .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Orden no encontrada: " + ordenId));
             if (!orden.getPedido().getId().equals(kit.getPedido().getId())) {
@@ -102,6 +105,9 @@ public class KitServiceImpl implements KitService {
     @Override
     public void quitarOrden(Long kitId, String ordenId) {
         Kit kit = findEntity(kitId);
+        if (kit.getPedido().isConfirmado()) {
+            throw new AppException(HttpStatus.CONFLICT, "No se puede modificar un kit de un pedido confirmado.");
+        }
         Orden orden = ordenRepository.findById(ordenId)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Orden no encontrada."));
         if (orden.getKit() == null || !orden.getKit().getId().equals(kit.getId())) {
@@ -114,6 +120,9 @@ public class KitServiceImpl implements KitService {
     @Override
     public void delete(Long id) {
         Kit kit = findEntity(id);
+        if (kit.getPedido().isConfirmado()) {
+            throw new AppException(HttpStatus.CONFLICT, "No se puede eliminar un kit de un pedido confirmado.");
+        }
         if (ordenRepository.countByKit_Id(id) > 0) {
             throw new AppException(HttpStatus.CONFLICT, "Solo se pueden eliminar kits vacíos.");
         }
