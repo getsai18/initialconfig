@@ -4,6 +4,17 @@ import { prendasCatalogo, tallasConfig } from '../../data/catalogos';
 
 const genLabel = { hombre: 'Hombre', mujer: 'Mujer', niño: 'Niño' };
 
+/** El catálogo de respaldo local (prendasCatalogo) usa iconos emoji; el
+ *  catálogo real del backend (TipoPrenda.icono) usa las categorías
+ *  superiores/inferiores/accesorios/otros — sin este doble chequeo, una
+ *  prenda real como "Mochila" o "Gorra" nunca coincidía y siempre pedía
+ *  talla, aunque no aplique. */
+function esPrendaSinTalla(prenda) {
+  if (!prenda) return false;
+  const icono = prenda.icono || prenda.icon;
+  return ['🎒', '📦', '🧢', '🧦'].includes(icono) || ['accesorios', 'otros'].includes(icono);
+}
+
 function FieldError({ msg }) {
   if (!msg) return null;
   return (
@@ -47,7 +58,7 @@ export default function PrendasEditor({ clothesData, onChange, tiposDisponibles,
     if (!generoSeleccionado) faltantes.push('Género');
 
     const prendaActiva = (livePrendas || []).find((p) => p.nombre === clothTipo) || prendasCatalogo.find((p) => p.nombre === clothTipo);
-    const esSinTalla = prendaActiva && ['🎒', '📦', '🧢', '🧦'].includes(prendaActiva.icono || prendaActiva.icon);
+    const esSinTalla = esPrendaSinTalla(prendaActiva);
     const tallaFinal = esSinTalla ? 'Única' : clothTalla;
     if (!esSinTalla && !clothTalla) faltantes.push('Talla');
 
@@ -266,8 +277,7 @@ export default function PrendasEditor({ clothesData, onChange, tiposDisponibles,
 
         {(() => {
           const prendaObj = (livePrendas || []).find((p) => p.nombre === clothTipo) || prendasCatalogo.find((p) => p.nombre === clothTipo);
-          const ocultarTalla = prendaObj && ['🎒', '📦', '🧢', '🧦'].includes(prendaObj.icono || prendaObj.icon);
-          if (ocultarTalla) return null;
+          if (esPrendaSinTalla(prendaObj)) return null;
           return (
             <div className="mb-3">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">

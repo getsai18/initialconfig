@@ -14,6 +14,11 @@ export function Login({ onLogin }) {
     setRecoveryStep('login')
     setRecoveryUsuario('')
     setResetToken('')
+    // Sin esto, una vez que se pide un código en esta pestaña, la bandera en
+    // sessionStorage (ver RecoveryRequest) queda marcada para siempre y
+    // bloquea cualquier intento futuro de recuperación en la misma pestaña,
+    // incluso si el código anterior ya expiró o el usuario cerró sesión.
+    sessionStorage.removeItem('recoveryRequestSent')
   }
 
   return (

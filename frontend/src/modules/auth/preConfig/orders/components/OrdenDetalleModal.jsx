@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, ArrowRight, Pencil, Check } from 'lucide-react';
-import AdjuntoItem from './AdjuntoItem';
+import { X, Pencil, Check } from 'lucide-react';
 import PrendasEditor from '../pages/PrendasEditor';
 import { displayStatus, statusBadgeCls } from '../../utils/helpers';
 
@@ -111,9 +110,17 @@ export default function OrdenDetalleModal({ visible, ordenId, pedidoActivo, onCl
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="text-xs font-semibold uppercase text-muted-foreground">Prendas y cantidades</div>
-                {totalPiezas > 0 && (
-                  <span className="text-xs font-bold text-emerald-600 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">{totalPiezas} piezas</span>
-                )}
+                <div className="flex items-center gap-2">
+                  {totalPiezas > 0 && (
+                    <span className="text-xs font-bold text-emerald-600 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">{totalPiezas} piezas</span>
+                  )}
+                  <button
+                    onClick={() => setEditandoPrendas((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium border border-border rounded-lg hover:bg-accent"
+                  >
+                    {editandoPrendas ? (<><Check className="w-3.5 h-3.5" /> Listo</>) : (<><Pencil className="w-3.5 h-3.5" /> Editar</>)}
+                  </button>
+                </div>
               </div>
               <PrendasEditor
                 clothesData={o.clothes || []}

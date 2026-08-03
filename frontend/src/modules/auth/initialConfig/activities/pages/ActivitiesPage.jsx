@@ -78,7 +78,7 @@ function ActividadBuilder({ initial, onSave, onCancel, isEdit, isView, actividad
 
   function addOpcionOtro() {
     if (!isView && !opciones.some(isOtroOp)) {
-      setOpciones(p => [...p, '__otro__:Otro:'])
+      setOpciones(p => [...p, '__otro__:Otro'])
     }
   }
 
@@ -398,9 +398,6 @@ export function ActivitiesPage({ isSubAdmin }) {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input type="text" placeholder="Buscar actividad o etiqueta..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
         </div>
-        <button onClick={() => console.log('Texto')} className='flex items-center mr-auto px-4 py-2 rounded-lg bg-transparent border border-primary text-transparent-foreground hover:opacity-75 transition-opacity'>
-          <Search className="w-5 h-5" />
-        </button>
         <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-opacity">
           <Plus className="w-4 h-4" /> Nueva Actividad
         </button>
