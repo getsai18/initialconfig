@@ -17,9 +17,7 @@ import utez.edu.mx.cpm.backend.modules.auth.preproduction.Kits.Kit;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Kits.KitRepository;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.Orden;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAdjunto;
-import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenArea;
-import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAreaActividad;
-import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenPrenda;
+import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenDetalles;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenRepository;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Pedidos.ClienteResumenProjection;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Pedidos.Pedido;
@@ -215,40 +213,9 @@ public class PedidoServiceImpl implements utez.edu.mx.cpm.backend.modules.auth.p
                     .tipoDiseno(ordenOriginal.getTipoDiseno())
                     .observaciones(ordenOriginal.getObservaciones())
                     .fechaCreacion(LocalDateTime.now())
-                    .areas(new ArrayList<>())
-                    .clothes(new ArrayList<>())
+                    .detalles(OrdenDetalles.copyOf(ordenOriginal.getDetalles()))
                     .adjuntos(new ArrayList<>())
                     .build();
-
-            for (OrdenArea areaOriginal : ordenOriginal.getAreas()) {
-                OrdenArea nuevaArea = OrdenArea.builder()
-                        .orden(nuevaOrden)
-                        .areaNombre(areaOriginal.getAreaNombre())
-                        .areaColor(areaOriginal.getAreaColor())
-                        .posicion(areaOriginal.getPosicion())
-                        .actividades(new ArrayList<>())
-                        .build();
-                for (OrdenAreaActividad actOriginal : areaOriginal.getActividades()) {
-                    nuevaArea.getActividades().add(OrdenAreaActividad.builder()
-                            .ordenArea(nuevaArea)
-                            .actividadNombre(actOriginal.getActividadNombre())
-                            .tipo(actOriginal.getTipo())
-                            .posicion(actOriginal.getPosicion())
-                            .selectedOptions(new ArrayList<>(actOriginal.getSelectedOptions()))
-                            .build());
-                }
-                nuevaOrden.getAreas().add(nuevaArea);
-            }
-
-            for (OrdenPrenda prendaOriginal : ordenOriginal.getClothes()) {
-                nuevaOrden.getClothes().add(OrdenPrenda.builder()
-                        .orden(nuevaOrden)
-                        .nombre(prendaOriginal.getNombre())
-                        .genero(prendaOriginal.getGenero())
-                        .talla(prendaOriginal.getTalla())
-                        .cantidad(prendaOriginal.getCantidad())
-                        .build());
-            }
 
             for (OrdenAdjunto adjuntoOriginal : ordenOriginal.getAdjuntos()) {
                 nuevaOrden.getAdjuntos().add(OrdenAdjunto.builder()

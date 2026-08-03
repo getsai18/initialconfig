@@ -16,9 +16,10 @@ import utez.edu.mx.cpm.backend.modules.auth.preproduction.Kits.KitRepository;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.Orden;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAdjunto;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAdjuntoRepository;
-import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenArea;
-import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAreaActividad;
-import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenPrenda;
+import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAreaActividadDetalle;
+import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenAreaDetalle;
+import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenDetalles;
+import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenPrendaDetalle;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.OrdenRepository;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.dto.OrdenAdjuntoResponse;
 import utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes.dto.OrdenAreaActividadRequest;
@@ -119,13 +120,12 @@ public class OrdenServiceImpl implements OrdenService {
                 .tipoDiseno(tipoDiseno)
                 .observaciones(observaciones)
                 .fechaCreacion(LocalDateTime.now())
-                .areas(new ArrayList<>())
-                .clothes(new ArrayList<>())
+                .detalles(OrdenDetalles.builder().build())
                 .adjuntos(new ArrayList<>())
                 .build();
 
-        aplicarAreas(orden, request.getAreas());
-        aplicarPrendas(orden, clothesReq);
+        orden.getDetalles().setAreas(construirAreas(request.getAreas()));
+        orden.getDetalles().setClothes(construirPrendas(clothesReq));
 
         return toResponse(ordenRepository.save(orden));
     }
@@ -136,8 +136,7 @@ public class OrdenServiceImpl implements OrdenService {
         if (clothes == null || clothes.isEmpty()) {
             throw new AppException(HttpStatus.BAD_REQUEST, "La orden debe tener al menos una prenda.");
         }
-        orden.getClothes().clear();
-        aplicarPrendas(orden, clothes);
+        orden.getDetalles().setClothes(construirPrendas(clothes));
         return toResponse(ordenRepository.save(orden));
     }
 
@@ -182,40 +181,9 @@ public class OrdenServiceImpl implements OrdenService {
                 .tipoDiseno(original.getTipoDiseno())
                 .observaciones(original.getObservaciones())
                 .fechaCreacion(LocalDateTime.now())
-                .areas(new ArrayList<>())
-                .clothes(new ArrayList<>())
+                .detalles(OrdenDetalles.copyOf(original.getDetalles()))
                 .adjuntos(new ArrayList<>())
                 .build();
-
-        for (OrdenArea areaOriginal : original.getAreas()) {
-            OrdenArea nuevaArea = OrdenArea.builder()
-                    .orden(nuevaOrden)
-                    .areaNombre(areaOriginal.getAreaNombre())
-                    .areaColor(areaOriginal.getAreaColor())
-                    .posicion(areaOriginal.getPosicion())
-                    .actividades(new ArrayList<>())
-                    .build();
-            for (OrdenAreaActividad actOriginal : areaOriginal.getActividades()) {
-                nuevaArea.getActividades().add(OrdenAreaActividad.builder()
-                        .ordenArea(nuevaArea)
-                        .actividadNombre(actOriginal.getActividadNombre())
-                        .tipo(actOriginal.getTipo())
-                        .posicion(actOriginal.getPosicion())
-                        .selectedOptions(new ArrayList<>(actOriginal.getSelectedOptions()))
-                        .build());
-            }
-            nuevaOrden.getAreas().add(nuevaArea);
-        }
-
-        for (OrdenPrenda prendaOriginal : original.getClothes()) {
-            nuevaOrden.getClothes().add(OrdenPrenda.builder()
-                    .orden(nuevaOrden)
-                    .nombre(prendaOriginal.getNombre())
-                    .genero(prendaOriginal.getGenero())
-                    .talla(prendaOriginal.getTalla())
-                    .cantidad(prendaOriginal.getCantidad())
-                    .build());
-        }
 
         for (OrdenAdjunto adjuntoOriginal : original.getAdjuntos()) {
             nuevaOrden.getAdjuntos().add(OrdenAdjunto.builder()
@@ -283,21 +251,16 @@ public class OrdenServiceImpl implements OrdenService {
 
     // ─── helpers ────────────────────────────────────────────────────────────
 
-    private void aplicarAreas(Orden orden, List<OrdenAreaRequest> areasReq) {
+    private List<OrdenAreaDetalle> construirAreas(List<OrdenAreaRequest> areasReq) {
+        List<OrdenAreaDetalle> areas = new ArrayList<>();
         if (areasReq == null) {
-            return;
+            return areas;
         }
         int posicion = 0;
         for (OrdenAreaRequest areaReq : areasReq) {
             String areaNombre = requireText(areaReq.getAreaNombre(), "El nombre del área es requerido.", 100);
-            OrdenArea area = OrdenArea.builder()
-                    .orden(orden)
-                    .areaNombre(areaNombre)
-                    .areaColor(trimOrNull(areaReq.getAreaColor()))
-                    .posicion(posicion++)
-                    .actividades(new ArrayList<>())
-                    .build();
 
+            List<OrdenAreaActividadDetalle> actividades = new ArrayList<>();
             int actPosicion = 0;
             List<OrdenAreaActividadRequest> actividadesReq = areaReq.getActividades();
             if (actividadesReq != null) {
@@ -306,8 +269,7 @@ public class OrdenServiceImpl implements OrdenService {
                     String tipo = resolverTipoActividad(actNombre, actReq.getTipo());
                     List<String> opciones = actReq.getSelectedOptions() == null
                             ? new ArrayList<>() : new ArrayList<>(actReq.getSelectedOptions());
-                    area.getActividades().add(OrdenAreaActividad.builder()
-                            .ordenArea(area)
+                    actividades.add(OrdenAreaActividadDetalle.builder()
                             .actividadNombre(actNombre)
                             .tipo(tipo)
                             .posicion(actPosicion++)
@@ -315,24 +277,32 @@ public class OrdenServiceImpl implements OrdenService {
                             .build());
                 }
             }
-            orden.getAreas().add(area);
+
+            areas.add(OrdenAreaDetalle.builder()
+                    .areaNombre(areaNombre)
+                    .areaColor(trimOrNull(areaReq.getAreaColor()))
+                    .posicion(posicion++)
+                    .actividades(actividades)
+                    .build());
         }
+        return areas;
     }
 
-    private void aplicarPrendas(Orden orden, List<OrdenPrendaRequest> clothesReq) {
+    private List<OrdenPrendaDetalle> construirPrendas(List<OrdenPrendaRequest> clothesReq) {
+        List<OrdenPrendaDetalle> clothes = new ArrayList<>();
         for (OrdenPrendaRequest c : clothesReq) {
             String nombre = requireText(c.getNombre(), "El nombre de la prenda es requerido.", 100);
             String genero = requireGenero(c.getGenero());
             String talla = requireText(c.getTalla(), "La talla es requerida.", 10);
             int cantidad = requireCantidad(c.getCantidad());
-            orden.getClothes().add(OrdenPrenda.builder()
-                    .orden(orden)
+            clothes.add(OrdenPrendaDetalle.builder()
                     .nombre(nombre)
                     .genero(genero)
                     .talla(talla)
                     .cantidad(cantidad)
                     .build());
         }
+        return clothes;
     }
 
     private String resolverTipoActividad(String actividadNombre, String tipoSolicitado) {
@@ -429,9 +399,10 @@ public class OrdenServiceImpl implements OrdenService {
     }
 
     private OrdenResponse toResponse(Orden orden) {
-        List<OrdenAreaResponse> areas = orden.getAreas().stream().map(this::toAreaResponse).toList();
-        List<OrdenPrendaResponse> clothes = orden.getClothes().stream().map(this::toPrendaResponse).toList();
-        int totalPiezas = orden.getClothes().stream().mapToInt(OrdenPrenda::getCantidad).sum();
+        OrdenDetalles detalles = orden.getDetalles();
+        List<OrdenAreaResponse> areas = detalles.getAreas().stream().map(this::toAreaResponse).toList();
+        List<OrdenPrendaResponse> clothes = detalles.getClothes().stream().map(this::toPrendaResponse).toList();
+        int totalPiezas = detalles.getClothes().stream().mapToInt(OrdenPrendaDetalle::getCantidad).sum();
         return OrdenResponse.builder()
                 .id(orden.getId())
                 .code(orden.getCode())
@@ -450,9 +421,8 @@ public class OrdenServiceImpl implements OrdenService {
                 .build();
     }
 
-    private OrdenAreaResponse toAreaResponse(OrdenArea area) {
+    private OrdenAreaResponse toAreaResponse(OrdenAreaDetalle area) {
         return OrdenAreaResponse.builder()
-                .id(area.getId())
                 .areaNombre(area.getAreaNombre())
                 .areaColor(area.getAreaColor())
                 .posicion(area.getPosicion())
@@ -460,18 +430,16 @@ public class OrdenServiceImpl implements OrdenService {
                 .build();
     }
 
-    private OrdenAreaActividadResponse toActividadResponse(OrdenAreaActividad actividad) {
+    private OrdenAreaActividadResponse toActividadResponse(OrdenAreaActividadDetalle actividad) {
         return OrdenAreaActividadResponse.builder()
-                .id(actividad.getId())
                 .actividadNombre(actividad.getActividadNombre())
                 .tipo(actividad.getTipo())
                 .selectedOptions(new ArrayList<>(actividad.getSelectedOptions()))
                 .build();
     }
 
-    private OrdenPrendaResponse toPrendaResponse(OrdenPrenda prenda) {
+    private OrdenPrendaResponse toPrendaResponse(OrdenPrendaDetalle prenda) {
         return OrdenPrendaResponse.builder()
-                .id(prenda.getId())
                 .nombre(prenda.getNombre())
                 .genero(prenda.getGenero())
                 .talla(prenda.getTalla())

@@ -12,7 +12,6 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class OrdenAreaActividadResponse {
-    private Long id;
     private String actividadNombre;
     private String tipo;
     private List<String> selectedOptions;

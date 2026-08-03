@@ -2,6 +2,7 @@ package utez.edu.mx.cpm.backend.modules.auth.preproduction.Ordenes;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -74,17 +75,17 @@ public class Orden {
     @Column(name = "fecha_creacion", updatable = false)
     private LocalDateTime fechaCreacion;
 
-    @OneToMany(mappedBy = "orden", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @OrderBy("posicion asc")
-    @ToString.Exclude
+    /**
+     * Configuración completa de la orden (áreas/actividades + prendas) como
+     * un único bloque JSON — ver OrdenDetalles. Reemplaza las antiguas tablas
+     * orden_areas/orden_area_actividades/orden_area_actividad_opciones/
+     * orden_prendas: ninguna de esas listas se editaba fila por fila en
+     * ningún endpoint, siempre se escribían/reemplazaban completas.
+     */
+    @Convert(converter = OrdenDetallesConverter.class)
+    @Column(columnDefinition = "json")
     @Builder.Default
-    private List<OrdenArea> areas = new ArrayList<>();
-
-    @OneToMany(mappedBy = "orden", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @OrderBy("id asc")
-    @ToString.Exclude
-    @Builder.Default
-    private List<OrdenPrenda> clothes = new ArrayList<>();
+    private OrdenDetalles detalles = OrdenDetalles.builder().build();
 
     @OneToMany(mappedBy = "orden", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("id asc")

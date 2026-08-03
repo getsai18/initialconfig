@@ -12,7 +12,6 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class OrdenAreaResponse {
-    private Long id;
     private String areaNombre;
     private String areaColor;
     private int posicion;

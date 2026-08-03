@@ -55,6 +55,7 @@ public class ClienteServiceImpl implements utez.edu.mx.cpm.backend.modules.auth.
                 .informacion(normalizeOptional(request.getInformacion()))
                 .fechaRegistro(parseDate(request.getFechaRegistro()))
                 .fechaCreacion(LocalDateTime.now())
+                .estado("activo")
                 .build();
         return toResponse(clienteRepository.save(cliente));
     }
