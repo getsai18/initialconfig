@@ -1,16 +1,11 @@
-import { useState, useEffect, useRef } from 'react';
-import { Sidebar } from '@/layouts/Sidebar';
+import { useState, useEffect } from 'react';
 import { Pagination } from '@/kernel/components/Pagination';
-import LogoutModal from '@/kernel/components/LogoutModal';
 import ConfirmModal from '@/modules/auth/preConfig/shared/components/ConfirmModal';
 import PedidoDetalleClienteModal from '../components/PedidoDetalleClienteModal';
 import { categoriaDe, categoriaLabel, categoriaBadgeCls, calcDiasEntrega, puedeValidarPedido } from '../utils/categoria';
 import { contarActividadesConfirmadas } from '../utils/progreso';
 import { ClipboardList, Clock, PackageCheck, CheckCircle2, Search, X, ShieldCheck } from 'lucide-react';
 import ClientesService from '@/modules/auth/initialConfig/clientes/services/ClientesService';
-import { getDoc, setDoc } from '@/modules/auth/preConfig/app/storage';
-import { db } from '@/modules/auth/preConfig/app/db';
-
 const PAGE_SIZE = 9;
 
 const TABS = [
@@ -25,90 +20,25 @@ export default function AtencionCliente({ onLogout }) {
   const [entregasClientes, setEntregasClientes] = useState([]);
   const [entregasProduccion, setEntregasProduccion] = useState([]);
   const [finalizacionesProduccion, setFinalizacionesProduccion] = useState([]);
-  const loadedRef = useRef(false);
-  const pedidosRef = useRef(pedidos);
-  const validacionesClientesRef = useRef(validacionesClientes);
-  const entregasClientesRef = useRef(entregasClientes);
-  const entregasProduccionRef = useRef(entregasProduccion);
-  const finalizacionesProduccionRef = useRef(finalizacionesProduccion);
-
-  useEffect(() => { pedidosRef.current = pedidos; }, [pedidos]);
-  useEffect(() => { validacionesClientesRef.current = validacionesClientes; }, [validacionesClientes]);
-  useEffect(() => { entregasClientesRef.current = entregasClientes; }, [entregasClientes]);
-  useEffect(() => { entregasProduccionRef.current = entregasProduccion; }, [entregasProduccion]);
-  useEffect(() => { finalizacionesProduccionRef.current = finalizacionesProduccion; }, [finalizacionesProduccion]);
 
   const [detallePedido, setDetallePedido] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null);
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   const [filtroEquipo, setFiltroEquipo] = useState('');
   const [tabActivo, setTabActivo] = useState('en_proceso');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    Promise.all([
-      getDoc('cp_v5_pedidos', []),
-      getDoc('cp_v5_validaciones_clientes', []),
-      getDoc('cp_v5_entregas_clientes', []),
-      getDoc('cp_v5_entregas', []),
-      getDoc('cp_v5_finalizaciones', []),
-    ]).then(([savedPedidos, savedValidaciones, savedEntregasClientes, savedEntregasProduccion, savedFinalizacionesProduccion]) => {
-      loadedRef.current = true;
-      setPedidos(savedPedidos || []);
-      setValidacionesClientes(savedValidaciones || []);
-      setEntregasClientes(savedEntregasClientes || []);
-      setEntregasProduccion(savedEntregasProduccion || []);
-      setFinalizacionesProduccion(savedFinalizacionesProduccion || []);
-
-      // Conexión adicional con Backend
-      ClientesService.getAll()
-        .then((clientsFromBack) => {
-          if (clientsFromBack && clientsFromBack.length > 0) {
-            const backendPedidos = clientsFromBack.flatMap((c) => (c.pedidos || []).map((p) => ({ ...p, equipo: c.nombre })));
-            if (backendPedidos.length > 0) {
-              setPedidos((prev) => (prev.length === 0 ? backendPedidos : prev));
-            }
-          }
-        })
-        .catch(console.warn);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (loadedRef.current) setDoc('cp_v5_validaciones_clientes', validacionesClientes).catch(console.warn);
-  }, [validacionesClientes]);
-
-  useEffect(() => {
-    if (loadedRef.current) setDoc('cp_v5_entregas_clientes', entregasClientes).catch(console.warn);
-  }, [entregasClientes]);
-
-  useEffect(() => {
-    if (!db || typeof db.changes !== 'function') return;
-    const feed = db.changes({ live: true, since: 'now', include_docs: true })
-      .on('change', (change) => {
-        if (change.id === 'cp_v5_pedidos' && change.doc?.data) {
-          const incoming = JSON.stringify(change.doc.data);
-          if (incoming !== JSON.stringify(pedidosRef.current)) setPedidos(change.doc.data);
+    ClientesService.getAll()
+      .then((clientsFromBack) => {
+        if (clientsFromBack && clientsFromBack.length > 0) {
+          const backendPedidos = clientsFromBack.flatMap((c) =>
+            (c.pedidos || []).map((p) => ({ ...p, equipo: c.nombre }))
+          );
+          setPedidos(backendPedidos);
         }
-        if (change.id === 'cp_v5_validaciones_clientes' && change.doc?.data) {
-          const incoming = JSON.stringify(change.doc.data);
-          if (incoming !== JSON.stringify(validacionesClientesRef.current)) setValidacionesClientes(change.doc.data);
-        }
-        if (change.id === 'cp_v5_entregas_clientes' && change.doc?.data) {
-          const incoming = JSON.stringify(change.doc.data);
-          if (incoming !== JSON.stringify(entregasClientesRef.current)) setEntregasClientes(change.doc.data);
-        }
-        if (change.id === 'cp_v5_entregas' && change.doc?.data) {
-          const incoming = JSON.stringify(change.doc.data);
-          if (incoming !== JSON.stringify(entregasProduccionRef.current)) setEntregasProduccion(change.doc.data);
-        }
-        if (change.id === 'cp_v5_finalizaciones' && change.doc?.data) {
-          const incoming = JSON.stringify(change.doc.data);
-          if (incoming !== JSON.stringify(finalizacionesProduccionRef.current)) setFinalizacionesProduccion(change.doc.data);
-        }
-      });
-    return () => feed.cancel();
+      })
+      .catch(console.warn);
   }, []);
 
   useEffect(() => {
@@ -184,7 +114,6 @@ export default function AtencionCliente({ onLogout }) {
               notificadoFin: false
             };
           });
-          setDoc('cp_v5_pedidos', nuevosPedidos).catch(console.warn);
           return nuevosPedidos;
         });
       },
@@ -215,22 +144,9 @@ export default function AtencionCliente({ onLogout }) {
     });
   }
 
-  const menuItems = [
-    { id: 'pedidos', label: 'Pedidos', icon: ClipboardList, path: '#' },
-  ];
-
   return (
-    <div className="flex h-screen bg-background flex-col md:flex-row">
-      <Sidebar
-        title="UniformesPro"
-        subtitle="Atención a Clientes"
-        menuItems={menuItems}
-        user={{ initials: 'AC', role: 'Atención a Clientes', name: 'Portal Clientes' }}
-        activeId="pedidos"
-        onItemClick={() => {}}
-        onLogout={() => setIsLogoutModalOpen(true)}
-      />
-      <main className="flex-1 overflow-y-auto p-8">
+    <div className="p-8">
+      <div className="mb-6">
         <div className="mb-6">
           <h1 className="font-bold text-2xl">Pedidos</h1>
           <p className="text-sm text-muted-foreground mt-1">Vista general de todos los pedidos confirmados</p>
@@ -317,13 +233,7 @@ export default function AtencionCliente({ onLogout }) {
             <Pagination page={page} totalPages={totalPages} onPage={setPage} totalItems={pedidosTab.length} pageSize={PAGE_SIZE} />
           </>
         )}
-      </main>
-
-      <LogoutModal
-        isOpen={isLogoutModalOpen}
-        onClose={() => setIsLogoutModalOpen(false)}
-        onConfirm={() => onLogout?.()}
-      />
+      </div>
       <ConfirmModal data={confirmModal} onClose={() => setConfirmModal(null)} />
       {detallePedido && (() => {
         const yaValidado = validacionesClientes.some((v) => v.pedidoId === detallePedido.id);
