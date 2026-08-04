@@ -31,6 +31,7 @@ const ApiGateway = {
   doGet: (endpoint) => handleMethod(endpoint, 'GET'),
   doPost: (endpoint, body) => handleMethod(endpoint, 'POST', body),
   doPut: (endpoint, body) => handleMethod(endpoint, 'PUT', body),
+  doPatch: (endpoint, body) => handleMethod(endpoint, 'PATCH', body),
   doDelete: (endpoint, body) => handleMethod(endpoint, 'DELETE', body),
   buildQuery,
 };
