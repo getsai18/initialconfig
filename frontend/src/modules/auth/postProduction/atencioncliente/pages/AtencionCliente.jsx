@@ -5,7 +5,11 @@ import PedidoDetalleClienteModal from '../components/PedidoDetalleClienteModal';
 import { categoriaDe, categoriaLabel, categoriaBadgeCls, calcDiasEntrega, puedeValidarPedido } from '../utils/categoria';
 import { contarActividadesConfirmadas } from '../utils/progreso';
 import { ClipboardList, Clock, PackageCheck, CheckCircle2, Search, X, ShieldCheck } from 'lucide-react';
+import PedidosService from '@/modules/auth/preConfig/pedidos/services/PedidosService';
 import ClientesService from '@/modules/auth/initialConfig/clientes/services/ClientesService';
+import { adaptPedido, adaptOrden, adaptKit, adaptAdjunto } from '@/modules/auth/preConfig/utils/adapters';
+import { isApiError } from '@/kernel/api/apiErrors';
+
 const PAGE_SIZE = 9;
 
 const TABS = [
@@ -29,16 +33,32 @@ export default function AtencionCliente({ onLogout }) {
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    ClientesService.getAll()
-      .then((clientsFromBack) => {
-        if (clientsFromBack && clientsFromBack.length > 0) {
-          const backendPedidos = clientsFromBack.flatMap((c) =>
-            (c.pedidos || []).map((p) => ({ ...p, equipo: c.nombre }))
-          );
-          setPedidos(backendPedidos);
-        }
-      })
-      .catch(console.warn);
+    async function fetchPedidos() {
+      try {
+        const res = await PedidosService.getAll({ size: 100 });
+        if (isApiError(res)) return;
+        const list = Array.isArray(res?.content) ? res.content : (Array.isArray(res) ? res : []);
+        
+        // Obtener clientes para asociar el nombre del equipo si no viene directo
+        const clientsRes = await ClientesService.getAll();
+        const clients = Array.isArray(clientsRes?.content) ? clientsRes.content : (Array.isArray(clientsRes) ? clientsRes : []);
+        const clientMap = new Map(clients.map(c => [c.id, c.nombre]));
+
+        const pedidosAdaptados = list.map(p => {
+          const adapted = adaptPedido(p);
+          return {
+            ...adapted,
+            equipo: p.clienteNombre || clientMap.get(p.clienteId) || p.equipo || 'Equipo',
+            entrega: adapted.fechaLimite || adapted.fecha || '—',
+          };
+        });
+
+        setPedidos(pedidosAdaptados);
+      } catch (e) {
+        console.warn('Error al cargar pedidos:', e);
+      }
+    }
+    fetchPedidos();
   }, []);
 
   useEffect(() => {
@@ -222,7 +242,28 @@ export default function AtencionCliente({ onLogout }) {
                   key={pedido.id}
                   pedido={pedido}
                   categoria={tabActivo}
-                  onClick={() => setDetallePedido(pedido)}
+                  onClick={async () => {
+                    setDetallePedido(pedido);
+                    try {
+                      const [ordenesRes, kitsRes, adjuntosRes] = await Promise.all([
+                        PedidosService.getOrdenes(pedido.id),
+                        PedidosService.getKits(pedido.id),
+                        PedidosService.getAdjuntos(pedido.id),
+                      ]);
+                      const rawOrdenes = Array.isArray(ordenesRes) ? ordenesRes : [];
+                      const rawKits = Array.isArray(kitsRes) ? kitsRes : [];
+                      const rawAdjuntos = Array.isArray(adjuntosRes) ? adjuntosRes : [];
+                      
+                      const ordenes = rawOrdenes.map(adaptOrden);
+                      const kits = rawKits.map(adaptKit);
+                      const adjuntos = rawAdjuntos.map(adaptAdjunto);
+
+                      setDetallePedido((prev) => (prev?.id === pedido.id ? { ...prev, ordenes, kits, adjuntos } : prev));
+                      setPedidos((prev) => prev.map((p) => p.id === pedido.id ? { ...p, ordenes, kits, adjuntos } : p));
+                    } catch (e) {
+                      console.warn('Error al cargar detalle del pedido:', e);
+                    }
+                  }}
                   accionValidar={tabActivo === 'en_proceso' && puedeValidarPedido(pedido)}
                   onValidar={handleValidarPedido}
                   accionEntregar={tabActivo === 'listo'}

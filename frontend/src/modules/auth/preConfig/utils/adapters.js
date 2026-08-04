@@ -57,6 +57,37 @@ export function adaptAdjunto(a) {
 }
 
 export function adaptOrden(o) {
+  const clothes = (o.clothes || []).map((c, i) => ({
+    id: `${o.id}-c${i}`,
+    name: c.nombre || c.name,
+    conf: {
+      type: (c.genero || c.conf?.type || 'hombre').toLowerCase(),
+      size: c.talla || c.conf?.size || 'Única',
+      tot: c.cantidad ?? c.conf?.tot ?? 0,
+    },
+  }));
+
+  const areas = (o.areas || o.config?.areas || []).map((a) => ({
+    areaNombre: a.areaNombre || a.nombre || a.area,
+    areaColor: a.areaColor || a.color,
+    actividades: (a.actividades || []).map((act) => ({
+      nombre: act.actividadNombre || act.nombre,
+      tipo: act.tipo,
+      completada: !!(act.completada || act.completado),
+      selectedOptions: act.selectedOptions || [],
+    })),
+  }));
+
+  const prendas = [...new Set(clothes.map((c) => `${c.name} x${c.conf.tot}`))];
+
+  const actividades = areas.flatMap((a) =>
+    (a.actividades || []).map((act) => ({
+      area: a.areaNombre,
+      nombre: act.nombre,
+      completada: act.completada,
+    }))
+  );
+
   return {
     id: o.id,
     code: o.code,
@@ -68,21 +99,12 @@ export function adaptOrden(o) {
     tipoDiseno: o.tipoDiseno,
     observaciones: o.observaciones,
     totalPiezas: o.totalPiezas,
-    clothes: (o.clothes || []).map((c, i) => ({
-      id: `${o.id}-c${i}`,
-      name: c.nombre,
-      conf: { type: c.genero, size: c.talla, tot: c.cantidad },
-    })),
+    prendas,
+    clothes,
+    actividades,
     config: {
-      areas: (o.areas || []).map((a) => ({
-        area: a.areaNombre,
-        areaColor: a.areaColor,
-        actividades: (a.actividades || []).map((act) => ({
-          nombre: act.actividadNombre,
-          tipo: act.tipo,
-          selectedOptions: act.selectedOptions || [],
-        })),
-      })),
+      areas,
+      secuencia: areas.map((a) => a.areaNombre),
     },
   };
 }
