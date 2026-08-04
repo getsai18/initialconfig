@@ -59,10 +59,11 @@ export function AuthProvider({ children }) {
   const isAdmin = role === 'ADMIN';
   const isSubAdmin = role === 'SUB_ADMIN';
   const isManagement = role === 'MANAGEMENT';
+  const isEmployee = role === 'EMPLOYEE';
   const canDelete = isAdmin;
 
   return (
-    <AuthContext.Provider value={{ token, role, user, login, logout, isAdmin, isSubAdmin, isManagement, canDelete }}>
+    <AuthContext.Provider value={{ token, role, user, login, logout, isAdmin, isSubAdmin, isManagement, isEmployee, canDelete }}>
       {children}
     </AuthContext.Provider>
   );

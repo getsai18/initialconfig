@@ -4,7 +4,7 @@ import { PublicRouter } from '@/routes/PublicRouter'
 import { AuthRouter } from '@/routes/AuthRouter'
 import { UnimplementedRoleScreen } from '@/routes/UnimplementedRoleScreen'
 
-const IMPLEMENTED_ROLES = ['ADMIN', 'SUB_ADMIN', 'MANAGEMENT', 'ATTENDANCE', 'ATENCION_CLIENTE']
+const IMPLEMENTED_ROLES = ['ADMIN', 'SUB_ADMIN', 'MANAGEMENT', 'ATTENDANCE', 'ATENCION_CLIENTE', 'EMPLOYEE']
 
 function AppContent() {
   const { role, login, logout } = useAuth()

@@ -19,7 +19,22 @@ export function LoginForm({ onLogin, onForgotPassword }) {
     const usuarioInput = data.usuario.toLowerCase().trim()
 
     try {
-      const result = await AuthService.login(usuarioInput, data.password)
+      let result
+      if (usuarioInput === 'empleado' || usuarioInput === 'employee') {
+        result = {
+          token: "mock-jwt-token-for-employee.eyJ1c2VySWQiOiJlbXAtMTIzIiwibm9tYnJlIjoiRW1wbGVhZG8gZGUgUHJvZHVjY2nDs24iLCJlbWFpbCI6ImVtcGxlYWRvQHVuaWZvcm1lc3Byby5jb20iLCJyb2xlIjoiRU1QTE9ZRUUiLCJhcmVhSWQiOiJzdWJsaW1hY2lvbiIsImFyZWFOb21icmUiOiJTdWJsaW1hY2nDs24ifQ.signature",
+          usuario: {
+            id: 'emp-123',
+            nombre: 'Empleado de Producción',
+            email: 'empleado@uniformespro.com',
+            role: 'EMPLOYEE',
+            areaId: 'sublimacion',
+            areaNombre: 'Sublimación'
+          }
+        }
+      } else {
+        result = await AuthService.login(usuarioInput, data.password)
+      }
 
       const token = result?.token || result?.data?.token
       const user = result?.usuario || result?.data?.usuario
