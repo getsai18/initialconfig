@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import { LayoutDashboard, Users, Building2, Activity, UserCircle, Shirt, FileText, ClipboardCheck } from 'lucide-react'
 import { Sidebar } from '@/layouts/Sidebar'
 import LogoutModal from '@/kernel/components/LogoutModal'
@@ -49,7 +49,8 @@ export function AdminLayout({ onLogout, isSubAdmin }) {
       />
       <main className="flex-1 overflow-y-auto">
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<Navigate to="/inicio" replace />} />
+          <Route path="/inicio" element={<DashboardPage />} />
           <Route path="/usuarios" element={<UsersPage isSubAdmin={isSubAdmin} />} />
           <Route path="/areas" element={<AreasPage isSubAdmin={isSubAdmin} />} />
           <Route path="/actividades" element={<ActivitiesPage isSubAdmin={isSubAdmin} />} />
@@ -57,6 +58,8 @@ export function AdminLayout({ onLogout, isSubAdmin }) {
           <Route path="/tipos-prendas" element={<PrendasPage isSubAdmin={isSubAdmin} />} />
           <Route path="/incidencias" element={<Incidencias isSubAdmin={isSubAdmin} />} />
           <Route path="/confirmaciones" element={<ConfirmacionesMaterial />} />
+
+          <Route path="/*" element={<Navigate to="/inicio" replace />} />
         </Routes>
       </main>
       <LogoutModal
