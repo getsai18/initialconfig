@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
+import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -92,4 +93,17 @@ public class Orden {
     @ToString.Exclude
     @Builder.Default
     private List<OrdenAdjunto> adjuntos = new ArrayList<>();
+
+    /**
+     * @Builder.Default solo aplica al builder de Java; una fila con
+     * detalles IS NULL (columna nullable) cargada por Hibernate lo deja en
+     * null igual, y OrdenServiceImpl.toResponse() asume que nunca lo es.
+     * @PostLoad cierra ese hueco sin depender de que el llamador lo revise.
+     */
+    @PostLoad
+    private void normalizeDetalles() {
+        if (detalles == null) {
+            detalles = OrdenDetalles.builder().build();
+        }
+    }
 }

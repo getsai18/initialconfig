@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import Topbar from '@/modules/auth/preConfig/pages/TopBar';
 import ClientesScreen from '@/modules/auth/preConfig/clientes/pages/ClientesScreen';
 import PedidosScreen from '@/modules/auth/preConfig/pedidos/pages/PedidosScreen';
@@ -12,75 +13,92 @@ import ActividadesModal from '@/modules/auth/preConfig/orders/components/Activid
 import KitModal from '@/modules/auth/preConfig/shared/components/KitModal';
 import KitOrdenesModal from '@/modules/auth/preConfig/shared/components/KitOrdenesModal';
 import LogoutModal from '@/kernel/components/LogoutModal';
-import {
-  getMockClientesInitial, guardarDB, cargarClientesGestor, mergeGestorClientes,
-  areasConfig, getCatalogoActividad, defaultActividades,
-  LS_KEY,
-} from '@/modules/auth/preConfig/data/catalogos';
-import { getDoc } from '@/modules/auth/preConfig/app/storage';
-import { db } from '@/modules/auth/preConfig/app/db';
+import { areasConfig } from '@/modules/auth/preConfig/data/catalogos';
 import { Sidebar } from './Sidebar';
 import { UserCircle, ClipboardCheck, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/kernel/context/AuthContext';
 import { ConfirmacionesMaterial } from '@/modules/auth/initialConfig/materialCheck/pages/ConfirmacionesMaterial';
-import {
-  pedidoVencido, tipoSolicitudLimpio,
-  generarOrdenDisplayId, generarOrdenInternalCode,
-} from '@/modules/auth/preConfig/utils/helpers';
 import ClientesService from '@/modules/auth/initialConfig/clientes/services/ClientesService';
 import IncidenciasService from '@/modules/auth/initialConfig/incidents/services/IncidenciasService';
 import PedidosService from '@/modules/auth/preConfig/pedidos/services/PedidosService';
+import OrdenesService from '@/modules/auth/preConfig/orders/services/OrdenesService';
+import KitsService from '@/modules/auth/preConfig/kits/services/KitsService';
+import { isApiError, apiErrorMessage } from '@/kernel/api/apiErrors';
+import {
+  adaptCliente, adaptPedido, adaptOrden, adaptKit, adaptAdjunto,
+  buildOrdenPayload, buildPrendasPayload,
+} from '@/modules/auth/preConfig/utils/adapters';
 
 export default function OrderManagerLayout({ onLogout = null }) {
   const { user } = useAuth();
   const [clientes, setClientes] = useState([]);
   const [dbLoading, setDbLoading] = useState(true);
-  const countersRef = useRef({ ordenIdCounter: 10, pedidoIdCounter: 60, pedidoLastDate: '', pedidoDayCounter: 0 });
 
-  function generarNuevoPedidoId() {
-    const hoy = new Date();
-    const dd = String(hoy.getDate()).padStart(2, '0');
-    const mm = String(hoy.getMonth() + 1).padStart(2, '0');
-    const yyyy = hoy.getFullYear();
-    const HH = String(hoy.getHours()).padStart(2, '0');
-    const min = String(hoy.getMinutes()).padStart(2, '0');
-    const ss = String(hoy.getSeconds()).padStart(2, '0');
-    const dateStr = `${dd}${mm}${yyyy}`;
-    if (countersRef.current.pedidoLastDate !== dateStr) {
-      countersRef.current.pedidoLastDate = dateStr;
-      countersRef.current.pedidoDayCounter = 0;
+  function updateCliente(cid, updater) {
+    setClientes((prev) => prev.map((c) => (c.id === cid ? updater(c) : c)));
+  }
+
+  function updatePedido(cid, pid, updater) {
+    updateCliente(cid, (c) => ({ ...c, pedidos: c.pedidos.map((p) => (p.id === pid ? updater(p) : p)) }));
+  }
+
+  /** Trae ordenes + kits + adjuntos reales de un pedido y los mete en el
+   *  cliente/pedido correspondiente — se reusa después de cada mutación
+   *  (crear/eliminar orden, kit, adjunto…) para no llevar estado optimista
+   *  que se puede desincronizar del backend. */
+  async function cargarDetallePedido(cid, pid) {
+    try {
+      const [ordenesRes, kitsRes, adjuntosRes] = await Promise.all([
+        PedidosService.getOrdenes(pid),
+        PedidosService.getKits(pid),
+        PedidosService.getAdjuntos(pid),
+      ]);
+      if (isApiError(ordenesRes) || isApiError(kitsRes) || isApiError(adjuntosRes)) {
+        throw new Error('No se pudo cargar el detalle del pedido.');
+      }
+      const ordenes = (Array.isArray(ordenesRes) ? ordenesRes : []).map(adaptOrden);
+      const kits = (Array.isArray(kitsRes) ? kitsRes : []).map(adaptKit);
+      const adjuntos = (Array.isArray(adjuntosRes) ? adjuntosRes : []).map(adaptAdjunto);
+      updatePedido(cid, pid, (p) => ({ ...p, ordenes, kits, adjuntos, detalleLoaded: true }));
+    } catch {
+      toast.error('No se pudo cargar el detalle del pedido.');
     }
-    countersRef.current.pedidoDayCounter++;
-    const id = `PED-${dd}${mm}${yyyy}${HH}${min}${ss}-${String(countersRef.current.pedidoDayCounter).padStart(4, '0')}`;
-    const fStr = hoy.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
-    return { id, fStr };
+  }
+
+  /** Trae el historial de pedidos de un cliente una sola vez (pedidosLoaded
+   *  evita refetch en cada render/efecto — ver uso en el useEffect de rutas,
+   *  necesario para que un refresh directo en /clientes/X/pedidos funcione
+   *  igual que navegar ahí haciendo clic). */
+  async function asegurarPedidosCliente(cid) {
+    const c = clientes.find((cli) => cli.id === cid);
+    if (!c || c.pedidosLoaded) return;
+    try {
+      const res = await ClientesService.getHistorial(cid, { size: 100 });
+      if (isApiError(res)) throw new Error(apiErrorMessage(res));
+      const pedidos = Array.isArray(res?.content) ? res.content : [];
+      updateCliente(cid, (cl) => ({ ...cl, pedidos: pedidos.map(adaptPedido), pedidosLoaded: true }));
+    } catch {
+      toast.error('No se pudieron cargar los pedidos de este equipo.');
+    }
+  }
+
+  async function asegurarDetallePedido(cid, pid) {
+    const c = clientes.find((cli) => cli.id === cid);
+    const p = c?.pedidos.find((ped) => ped.id === pid);
+    if (!p || p.detalleLoaded) return;
+    await cargarDetallePedido(cid, pid);
   }
 
   const fetchClientesData = async () => {
     try {
       setDbLoading(true);
-      const response = await ClientesService.getAll();
-      const list = Array.isArray(response?.content)
-        ? response.content
-        : Array.isArray(response?.data)
-        ? response.data
-        : Array.isArray(response)
-        ? response
-        : [];
-
-      const normalized = list.map(c => ({
-        id: c.id,
-        nombre: c.nombre,
-        vendor: c.vendor || c.representante || '',
-        informacion: c.informacion || '',
-        telefono: c.telefono || '',
-        ultimoPedido: c.ultimoPedido || 'Sin pedidos',
-        totalPedidos: c.totalPedidos || (c.pedidos ? c.pedidos.length : 0),
-        pedidos: c.pedidos || []
-      }));
-      setClientes(normalized);
+      const res = await ClientesService.getResumen({ size: 100 });
+      if (isApiError(res)) throw new Error(apiErrorMessage(res));
+      const list = Array.isArray(res?.content) ? res.content : [];
+      setClientes(list.map(adaptCliente));
     } catch (e) {
       console.warn('Error al cargar clientes desde backend API:', e);
+      toast.error('No se pudieron cargar los equipos.');
     } finally {
       setDbLoading(false);
     }
@@ -121,8 +139,6 @@ export default function OrderManagerLayout({ onLogout = null }) {
       ? 'incidencias'
       : subScreen;
 
-  const [esReutilizado, setEsReutilizado] = useState(false);
-  const [snapshotOriginal, setSnapshotOriginal] = useState(null);
   const [tipoDiseno, setTipoDiseno] = useState('Nuevo');
   const [prendasSeleccionadas, setPrendasSeleccionadas] = useState([]);
   const [clothesData, setClothesData] = useState([]);
@@ -149,13 +165,13 @@ export default function OrderManagerLayout({ onLogout = null }) {
   const [ordenDetalleId, setOrdenDetalleId] = useState(null);
 
   function resetNuevaOrdenForm() {
-    setEsReutilizado(false);
-    setSnapshotOriginal(null);
     setTipoDiseno('Nuevo');
     setPrendasSeleccionadas([]);
     setClothesData([]);
     setAdjuntosData([]);
-    setAreasActivas(null);
+    // Seed real: antes quedaba en null y el paso "Áreas" del wizard nunca
+    // renderizaba nada — areasConfig es el catálogo de áreas de producción.
+    setAreasActivas(areasConfig.map((a) => ({ nombre: a.nombre, color: a.color, activa: false, actividades: [] })));
     setAreasSecuencia([]);
     setSubstepActual(1);
     setMaxSubstep(1);
@@ -179,6 +195,7 @@ export default function OrderManagerLayout({ onLogout = null }) {
       const c = clientes.find((cli, idx) => String(idx + 1) === cKey || cli.id === cKey) || clientes[0];
       if (c) {
         setClienteActivoId(c.id);
+        if (!c.pedidosLoaded) { asegurarPedidosCliente(c.id); }
         const p = (c.pedidos || []).find((ped, idx) => String(idx + 1) === pKey || ped.id === pKey) || c.pedidos?.[0];
         if (p) setPedidoActivoId(p.id);
       }
@@ -192,8 +209,15 @@ export default function OrderManagerLayout({ onLogout = null }) {
       const c = clientes.find((cli, idx) => String(idx + 1) === cKey || cli.id === cKey) || clientes[0];
       if (c) {
         setClienteActivoId(c.id);
-        const p = (c.pedidos || []).find((ped, idx) => String(idx + 1) === pKey || ped.id === pKey) || c.pedidos?.[0];
-        if (p) setPedidoActivoId(p.id);
+        if (!c.pedidosLoaded) {
+          asegurarPedidosCliente(c.id);
+        } else {
+          const p = (c.pedidos || []).find((ped, idx) => String(idx + 1) === pKey || ped.id === pKey) || c.pedidos?.[0];
+          if (p) {
+            setPedidoActivoId(p.id);
+            if (!p.detalleLoaded) asegurarDetallePedido(c.id, p.id);
+          }
+        }
       }
       setSubScreen('detalle-pedido');
       return;
@@ -203,7 +227,10 @@ export default function OrderManagerLayout({ onLogout = null }) {
     if (pedMatch) {
       const [, cKey] = pedMatch;
       const c = clientes.find((cli, idx) => String(idx + 1) === cKey || cli.id === cKey) || clientes[0];
-      if (c) setClienteActivoId(c.id);
+      if (c) {
+        setClienteActivoId(c.id);
+        if (!c.pedidosLoaded) asegurarPedidosCliente(c.id);
+      }
       setSubScreen('pedidos');
       return;
     }
@@ -226,18 +253,20 @@ export default function OrderManagerLayout({ onLogout = null }) {
     }
   }
 
-  function handleVerPedidos(cid) {
+  async function handleVerPedidos(cid) {
     setClienteActivoId(cid);
     const idx = clientes.findIndex(c => c.id === cid) + 1;
     const targetIdx = idx > 0 ? idx : 1;
+    await asegurarPedidosCliente(cid);
     setSubScreen('pedidos');
     navigate(`/clientes/${targetIdx}/pedidos`);
   }
 
-  function handleVerDetallePedido(pid) {
+  async function handleVerDetallePedido(pid) {
     setPedidoActivoId(pid);
     const pIdx = (clienteActivo?.pedidos || []).findIndex(p => p.id === pid) + 1;
     const targetPIdx = pIdx > 0 ? pIdx : 1;
+    await asegurarDetallePedido(clienteActivoId, pid);
     setSubScreen('detalle-pedido');
     navigate(`/clientes/${cIndex}/pedidos/${targetPIdx}`);
   }
@@ -245,59 +274,36 @@ export default function OrderManagerLayout({ onLogout = null }) {
   async function handleCrearCliente(data) {
     try {
       const payload = {
-        id: crypto.randomUUID(),
         nombre: data.nombre,
         vendor: data.vendor,
         informacion: data.informacion,
         fechaRegistro: new Date().toISOString().split('T')[0],
       };
-      await ClientesService.create(payload);
-      fetchClientesData();
+      const created = await ClientesService.create(payload);
+      if (isApiError(created)) throw new Error(apiErrorMessage(created));
+      await fetchClientesData();
     } catch (e) {
-      console.warn('Fallback al crear cliente localmente:', e);
-      const newId = `CLI-${String(Date.now()).slice(-4)}`;
-      const newClient = {
-        id: newId,
-        nombre: data.nombre,
-        vendor: data.vendor,
-        informacion: data.informacion,
-        telefono: '',
-        ultimoPedido: 'Sin pedidos',
-        totalPedidos: 0,
-        pedidos: []
-      };
-      setClientes(prev => [newClient, ...prev]);
+      toast.error(e.message || 'No se pudo crear el equipo.');
     }
   }
 
-  function handleCrearPedidoDesdeCliente(cid) {
-    const { id: newId, fStr } = generarNuevoPedidoId();
-    const newPed = {
-      id: newId,
-      fecha: fStr,
-      status: 'Borrador',
-      confirmado: false,
-      fechaLimite: '',
-      ordenes: [],
-      kits: [],
-      adjuntos: []
-    };
-
-    setClientes(prev => prev.map(c => {
-      if (c.id === cid) {
-        return {
-          ...c,
-          totalPedidos: (c.totalPedidos || 0) + 1,
-          ultimoPedido: fStr,
-          pedidos: [newPed, ...c.pedidos]
-        };
-      }
-      return c;
-    }));
-
-    setClienteActivoId(cid);
-    setPedidoActivoId(newId);
-    setSubScreen('detalle-pedido');
+  async function handleCrearPedidoDesdeCliente(cid) {
+    try {
+      const created = await PedidosService.create({ clienteId: cid });
+      if (isApiError(created)) throw new Error(apiErrorMessage(created));
+      const pedido = adaptPedido(created);
+      updateCliente(cid, (c) => ({
+        ...c,
+        totalPedidos: (c.totalPedidos || 0) + 1,
+        ultimoPedido: created.fecha,
+        pedidos: [pedido, ...c.pedidos],
+      }));
+      setClienteActivoId(cid);
+      setPedidoActivoId(pedido.id);
+      setSubScreen('detalle-pedido');
+    } catch (e) {
+      toast.error(e.message || 'No se pudo crear el pedido.');
+    }
   }
 
   function handlePedirCrearPedido(cid) {
@@ -318,6 +324,138 @@ export default function OrderManagerLayout({ onLogout = null }) {
   function handleCrearPedidoNuevo() {
     if (!clienteActivoId) return;
     handlePedirCrearPedido(clienteActivoId);
+  }
+
+  async function handleConfirmarPedido() {
+    try {
+      const result = await PedidosService.confirmar(pedidoActivo.id);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      const updated = adaptPedido(result);
+      updatePedido(clienteActivoId, pedidoActivo.id, (p) => ({ ...p, ...updated, ordenes: p.ordenes, kits: p.kits, adjuntos: p.adjuntos }));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudo confirmar el pedido.');
+    }
+  }
+
+  async function handleGuardarFechaLimite(fecha) {
+    try {
+      const result = await PedidosService.actualizarFechaLimite(pedidoActivo.id, fecha);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      const updated = adaptPedido(result);
+      updatePedido(clienteActivoId, pedidoActivo.id, (p) => ({ ...p, ...updated, ordenes: p.ordenes, kits: p.kits, adjuntos: p.adjuntos }));
+    } catch (e) {
+      toast.error(e.message || 'No se pudo actualizar la fecha límite.');
+    }
+  }
+
+  async function handleEliminarPedidoActivo() {
+    try {
+      const result = await PedidosService.remove(pedidoActivo.id);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      updateCliente(clienteActivoId, (c) => ({ ...c, pedidos: c.pedidos.filter(p => p.id !== pedidoActivo.id) }));
+      setSubScreen('pedidos');
+    } catch (e) {
+      toast.error(e.message || 'No se pudo eliminar el pedido.');
+    }
+  }
+
+  async function handleAdjuntosPedido(event) {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    try {
+      for (const file of files) {
+        const result = await PedidosService.addAdjunto(pedidoActivo.id, file);
+        if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      }
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudo subir el archivo.');
+    } finally {
+      event.target.value = '';
+    }
+  }
+
+  async function handleQuitarAdjuntoPedido(index) {
+    const adjunto = pedidoActivo?.adjuntos?.[index];
+    if (!adjunto) return;
+    try {
+      const result = await PedidosService.removeAdjunto(pedidoActivo.id, adjunto.id);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudo quitar el archivo.');
+    }
+  }
+
+  async function handleEliminarOrden(ordenId) {
+    try {
+      const result = await OrdenesService.remove(ordenId);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudo eliminar la orden.');
+    }
+  }
+
+  async function handleEliminarKit(kitId) {
+    try {
+      const result = await KitsService.remove(kitId);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudo eliminar el kit.');
+    }
+  }
+
+  async function handleReutilizarOrden(ordenId, kitId) {
+    try {
+      const result = await OrdenesService.reutilizar(ordenId, kitId);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+      toast.success('Orden duplicada.');
+    } catch (e) {
+      toast.error(e.message || 'No se pudo reutilizar la orden.');
+    }
+  }
+
+  async function handleQuitarOrdenDeKit(ordenId, kitId) {
+    try {
+      const result = await KitsService.quitarOrden(kitId, ordenId);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudo quitar la orden del kit.');
+    }
+  }
+
+  async function handleGuardarPrendasOrden(ordenId, nuevasClothes) {
+    try {
+      const payload = buildPrendasPayload(nuevasClothes);
+      const result = await OrdenesService.actualizarPrendas(ordenId, payload);
+      if (isApiError(result)) throw new Error(apiErrorMessage(result));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+    } catch (e) {
+      toast.error(e.message || 'No se pudieron actualizar las prendas.');
+    }
+  }
+
+  async function handleConfirmarOrden() {
+    const payload = buildOrdenPayload({
+      pedidoId: pedidoActivo.id,
+      kitId: kitDestino,
+      disciplina, categoria, tipoSolicitud, tipoDiseno, observaciones,
+      areasActivas, clothesData,
+    });
+    try {
+      const created = await OrdenesService.create(payload);
+      if (isApiError(created)) throw new Error(apiErrorMessage(created));
+      await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+      resetNuevaOrdenForm();
+      handleGoTo('detalle-pedido');
+    } catch (e) {
+      toast.error(e.message || 'No se pudo crear la orden.');
+    }
   }
 
   const managementUser = {
@@ -360,6 +498,7 @@ export default function OrderManagerLayout({ onLogout = null }) {
             {screen === 'clientes' && (
               <ClientesScreen
                 clientes={clientes}
+                loading={dbLoading}
                 onVerPedidos={handleVerPedidos}
                 onCrearPedidoDesdeCliente={handlePedirCrearPedido}
                 onCrearCliente={handleCrearCliente}
@@ -385,34 +524,24 @@ export default function OrderManagerLayout({ onLogout = null }) {
                 onAbrirModalKit={() => setKitModalVisible(true)}
                 onAbrirModalOrdenesKit={(kid) => { setKitOrdTargetId(kid); setKitOrdModalVisible(true); }}
                 onCrearOrdenParaKit={(kid) => { resetNuevaOrdenForm(); setKitDestino(kid); setSubScreen('nueva-orden'); }}
-                onEliminarPedidoActivo={() => {
-                  setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.filter(p => p.id !== pedidoActivo.id) } : c));
-                  setSubScreen('pedidos');
-                }}
-                onConfirmarPedido={() => {
-                  setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, confirmado: true, status: 'En Proceso' } : p) } : c));
-                }}
-                onGuardarFechaLimite={(fecha) => {
-                  setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, fechaLimite: fecha } : p) } : c));
-                }}
-                onHandleAdjuntosPedido={() => {}}
-                onQuitarAdjunto={() => {}}
-                onEliminarOrden={(oid) => {
-                  setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, ordenes: p.ordenes.filter(o => o.id !== oid) } : p) } : c));
-                }}
-                onEliminarKit={(kid) => {
-                  setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, kits: p.kits.filter(k => k.id !== kid) } : p) } : c));
-                }}
-                onReutilizarOrden={() => {}}
-                onQuitarOrdenDeKit={() => {}}
+                onEliminarPedidoActivo={handleEliminarPedidoActivo}
+                onConfirmarPedido={handleConfirmarPedido}
+                onGuardarFechaLimite={handleGuardarFechaLimite}
+                onHandleAdjuntosPedido={handleAdjuntosPedido}
+                onQuitarAdjunto={(index) => handleQuitarAdjuntoPedido(index)}
+                onEliminarOrden={handleEliminarOrden}
+                onEliminarKit={handleEliminarKit}
+                onReutilizarOrden={handleReutilizarOrden}
+                onQuitarOrdenDeKit={handleQuitarOrdenDeKit}
               />
             )}
 
             {screen === 'nueva-orden' && (
               <NuevaOrdenScreen
                 pedidoActivo={pedidoActivo}
-                clienteActivo={clienteActivo}
+                kitDestino={kitDestino}
                 substepActual={substepActual}
+                maxSubstep={maxSubstep}
                 onGoSubstep={(step) => { setSubstepActual(step); if (step > maxSubstep) setMaxSubstep(step); }}
                 onGoSubstepNav={(step) => setSubstepActual(step)}
                 tipoDiseno={tipoDiseno} setTipoDiseno={setTipoDiseno}
@@ -425,28 +554,9 @@ export default function OrderManagerLayout({ onLogout = null }) {
                 adjuntosData={adjuntosData} setAdjuntosData={setAdjuntosData}
                 areasActivas={areasActivas} setAreasActivas={setAreasActivas}
                 areasSecuencia={areasSecuencia} setAreasSecuencia={setAreasSecuencia}
-                onTogglePrenda={(nombre) => setPrendasSeleccionadas(prev => prev.includes(nombre) ? prev.filter(p => p !== nombre) : [...prev, nombre])}
-                onToggleArea={(idx) => setAreasActivas(prev => prev.map((a, i) => i === idx ? { ...a, activa: !a.activa } : a))}
                 onAbrirModalActividades={(idx) => { setActModalAreaIdx(idx); setActModalVisible(true); }}
-                onQuitarActividad={() => {}}
-                onSelectTagOp={() => {}}
-                onToggleMulti={() => {}}
-                onTextChange={() => {}}
-                onQuitarAdjunto={() => {}}
-                onHandleAdjuntosOrder={() => {}}
                 onSalirNuevaOrden={() => handleGoTo('detalle-pedido')}
-                onConfirmarOrden={() => {
-                  const code = generarCodigo(disciplina, tipoSolicitud, pedidoActivo?.id);
-                  const newOrd = {
-                    id: code,
-                    code: code,
-                    status: 'Nuevo',
-                    clothes: clothesData,
-                    config: { areas: areasActivas }
-                  };
-                  setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, ordenes: [newOrd, ...p.ordenes] } : p) } : c));
-                  handleGoTo('detalle-pedido');
-                }}
+                onConfirmarOrden={handleConfirmarOrden}
                 onGoTo={handleGoTo}
                 onShowAlert={(title, body, icon) => setConfirmData({ title, body, icon, hideCancelBtn: true })}
               />
@@ -458,10 +568,16 @@ export default function OrderManagerLayout({ onLogout = null }) {
         <KitModal
           visible={kitModalVisible}
           onClose={() => setKitModalVisible(false)}
-          onConfirm={(nombre) => {
-            const newKit = { id: `KIT-${Date.now()}`, nombre, fecha: new Date().toLocaleDateString('es-MX'), ordenIds: [] };
-            setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, kits: [...p.kits, newKit] } : p) } : c));
-            setKitModalVisible(false);
+          onConfirm={async (nombre) => {
+            try {
+              const created = await KitsService.create(pedidoActivo.id, { nombre });
+              if (isApiError(created)) throw new Error(apiErrorMessage(created));
+              await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+            } catch (e) {
+              toast.error(e.message || 'No se pudo crear el kit.');
+            } finally {
+              setKitModalVisible(false);
+            }
           }}
         />
         <KitOrdenesModal
@@ -469,9 +585,16 @@ export default function OrderManagerLayout({ onLogout = null }) {
           kitId={kitOrdTargetId}
           pedidoActivo={pedidoActivo}
           onClose={() => setKitOrdModalVisible(false)}
-          onConfirmar={(kid, oids) => {
-            setClientes(prev => prev.map(c => c.id === clienteActivoId ? { ...c, pedidos: c.pedidos.map(p => p.id === pedidoActivo.id ? { ...p, kits: p.kits.map(k => k.id === kid ? { ...k, ordenIds: [...k.ordenIds, ...oids] } : k) } : p) } : c));
-            setKitOrdModalVisible(false);
+          onConfirmar={async (kid, oids) => {
+            try {
+              const result = await KitsService.agregarOrdenes(kid, oids);
+              if (isApiError(result)) throw new Error(apiErrorMessage(result));
+              await cargarDetallePedido(clienteActivoId, pedidoActivo.id);
+            } catch (e) {
+              toast.error(e.message || 'No se pudieron agregar las órdenes al kit.');
+            } finally {
+              setKitOrdModalVisible(false);
+            }
           }}
         />
         <ActividadesModal
@@ -479,14 +602,24 @@ export default function OrderManagerLayout({ onLogout = null }) {
           areaIdx={actModalAreaIdx}
           areasActivas={areasActivas}
           onClose={() => setActModalVisible(false)}
-          onConfirmar={() => setActModalVisible(false)}
+          onConfirmar={(areaIdx, seleccionadas) => {
+            setAreasActivas((prev) => prev.map((a, i) => {
+              if (i !== areaIdx) return a;
+              const existentes = new Set(a.actividades.map((act) => act.nombre));
+              const nuevas = seleccionadas
+                .filter((act) => !existentes.has(act.nombre))
+                .map((act) => ({ nombre: act.nombre, tipo: act.tipo, opciones: act.opciones || [], selectedOptions: [] }));
+              return { ...a, actividades: [...a.actividades, ...nuevas] };
+            }));
+            setActModalVisible(false);
+          }}
         />
         <OrdenDetalleModal
           visible={ordenDetalleVisible}
           ordenId={ordenDetalleId}
           pedidoActivo={pedidoActivo}
           onClose={() => setOrdenDetalleVisible(false)}
-          onGuardarPrendasOrden={() => {}}
+          onGuardarPrendasOrden={handleGuardarPrendasOrden}
         />
         <LogoutModal
           isOpen={isLogoutModalOpen}

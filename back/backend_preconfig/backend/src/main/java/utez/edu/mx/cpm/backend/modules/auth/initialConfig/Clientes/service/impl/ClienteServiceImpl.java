@@ -28,12 +28,8 @@ public class ClienteServiceImpl implements utez.edu.mx.cpm.backend.modules.auth.
     @Override
     @Transactional(readOnly = true)
     public Page<ClienteResponse> findAll(Pageable pageable, String q) {
-        if (q == null || q.isBlank()) {
-            return clienteRepository.findAll(pageable).map(this::toResponse);
-        }
-        String term = q.trim();
-        return clienteRepository.findByNombreContainingIgnoreCaseOrVendorContainingIgnoreCase(term, term, pageable)
-                .map(this::toResponse);
+        String term = (q == null || q.isBlank()) ? null : q.trim();
+        return clienteRepository.findActivos(term, pageable).map(this::toResponse);
     }
 
     @Override

@@ -11,10 +11,10 @@ export default function ActividadesModal({ visible, areaIdx, areasActivas, onClo
     if (visible) {
       setSearchQuery('');
       setSeleccionadas([]);
-      ApiGateway.doGet('/actividades')
+      ApiGateway.doGet('/activities?size=500')
         .then(res => {
           if (Array.isArray(res)) setCatalogoActividades(res);
-          else if (res?.data && Array.isArray(res.data)) setCatalogoActividades(res.data);
+          else if (Array.isArray(res?.content)) setCatalogoActividades(res.content);
         })
         .catch(console.warn);
     }

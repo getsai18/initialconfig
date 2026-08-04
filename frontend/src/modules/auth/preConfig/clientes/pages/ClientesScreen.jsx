@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Search, Eye, Plus, UserPlus } from 'lucide-react';
 import ClienteModal from '../components/ClienteModal';
 
-export default function ClientesScreen({ clientes = [], onVerPedidos, onCrearPedidoDesdeCliente, onCrearCliente }) {
+export default function ClientesScreen({ clientes = [], loading = false, onVerPedidos, onCrearPedidoDesdeCliente, onCrearCliente }) {
   const [filtro, setFiltro] = useState('');
   const [clienteModalVisible, setClienteModalVisible] = useState(false);
 
@@ -53,7 +53,15 @@ export default function ClientesScreen({ clientes = [], onVerPedidos, onCrearPed
             </tr>
           </thead>
           <tbody>
-            {filtrados.length === 0 ? (
+            {loading ? (
+              <tr>
+                <td colSpan={6}>
+                  <div className="text-center py-16 text-muted-foreground">
+                    <div className="text-sm">Cargando equipos…</div>
+                  </div>
+                </td>
+              </tr>
+            ) : filtrados.length === 0 ? (
               <tr>
                 <td colSpan={6}>
                   <div className="text-center py-16 text-muted-foreground">

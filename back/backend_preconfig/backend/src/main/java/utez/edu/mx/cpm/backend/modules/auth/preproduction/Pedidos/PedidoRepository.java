@@ -20,13 +20,19 @@ public interface PedidoRepository extends JpaRepository<Pedido, String> {
 
     long countByCliente_Id(String clienteId);
 
-    /** Alimenta la pantalla "Equipos" del Gestor: cada cliente con sus totales de pedido. */
+    /**
+     * Alimenta la pantalla "Equipos" del Gestor: cada cliente con sus totales
+     * de pedido. Excluye clientes con estado='eliminado' — sin este filtro
+     * seguían apareciendo en el listado (Cliente.estado no se validaba aquí).
+     */
     @Query(value = "select c.id as id, c.nombre as nombre, c.vendor as vendor, c.informacion as informacion, " +
             "count(p.id) as totalPedidos, max(p.fecha) as ultimoPedido " +
             "from Cliente c left join Pedido p on p.cliente = c " +
-            "where (:q is null or lower(c.nombre) like lower(concat('%', :q, '%')) or lower(c.vendor) like lower(concat('%', :q, '%'))) " +
+            "where lower(c.estado) <> 'eliminado' " +
+            "and (:q is null or lower(c.nombre) like lower(concat('%', :q, '%')) or lower(c.vendor) like lower(concat('%', :q, '%'))) " +
             "group by c.id, c.nombre, c.vendor, c.informacion",
             countQuery = "select count(c) from Cliente c " +
-                    "where (:q is null or lower(c.nombre) like lower(concat('%', :q, '%')) or lower(c.vendor) like lower(concat('%', :q, '%')))")
+                    "where lower(c.estado) <> 'eliminado' " +
+                    "and (:q is null or lower(c.nombre) like lower(concat('%', :q, '%')) or lower(c.vendor) like lower(concat('%', :q, '%')))")
     Page<ClienteResumenProjection> resumenClientes(@Param("q") String q, Pageable pageable);
 }

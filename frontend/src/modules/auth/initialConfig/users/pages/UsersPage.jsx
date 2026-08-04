@@ -45,11 +45,14 @@ export function UsersPage({ isSubAdmin }) {
   }, [selectedRole, setValue]);
 
   // Filtrado de áreas para renderizar las opciones del select en tiempo real
-  // (solo aplica a EMPLOYEE, único rol que hoy usa este campo)
+  // (solo aplica a EMPLOYEE, único rol que hoy usa este campo). El área ya
+  // asignada al usuario en edición siempre se incluye, aunque sea una de las
+  // reservadas — si no, el select perdería silenciosamente su valor actual.
   const filteredAreasForSelect = areas.filter(a => {
+    if (a.id === editTarget?.areaId) return true;
+    if (selectedRole !== 'EMPLOYEE') return true;
     const normalized = normalizeText(a.nombre);
-    if (selectedRole === 'EMPLOYEE') return !normalized.includes('gestion de ordenes') && !normalized.includes('atencion a clientes');
-    return true;
+    return !normalized.includes('gestion de ordenes') && !normalized.includes('atencion a clientes');
   });
 
   useEscapeToClose([
@@ -58,10 +61,6 @@ export function UsersPage({ isSubAdmin }) {
   ])
 
   const areaName = (areaId) => areas.find(a => a.id === areaId)?.nombre ?? '—'
-
-  const availableAreas = areas.filter(a =>
-    !usuarios.some(u => u.areaId === a.id && u.id !== editTarget?.id)
-  )
 
   function openCreate() {
     setEditTarget(null)
@@ -123,9 +122,6 @@ export function UsersPage({ isSubAdmin }) {
             className="w-full pl-9 pr-4 py-2 rounded-lg border border-border bg-input-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
-        <button onClick={() => console.log('Texto')} className='flex items-center mr-auto px-4 py-2 rounded-lg bg-transparent border border-primary text-transparent-foreground hover:opacity-75 transition-opacity'>
-          <Search className="w-5 h-5" />
-        </button>
         <button
           onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
@@ -307,10 +303,6 @@ export function UsersPage({ isSubAdmin }) {
                 {filteredAreasForSelect.map(a => (
                   <option key={a.id} value={a.id}>{a.nombre}</option>
                 ))}
-
-                {editTarget && editTarget.areaId && !availableAreas.find(a => a.id === editTarget.areaId) && (
-                  <option value={editTarget.areaId}>{areaName(editTarget.areaId)}</option>
-                )}
               </select>
               {errors.areaId && <p className="text-xs text-destructive mt-1">{errors.areaId.message}</p>}
             </div>

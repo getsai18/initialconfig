@@ -42,8 +42,8 @@ export default function PedidosScreen({
         </div>
       ) : (
         pedidos.map((p) => {
-          const totalOrd = (p.ordenes || []).length;
-          const totalKits = (p.kits || []).length;
+          const totalOrd = p.totalOrdenes ?? (p.ordenes || []).length;
+          const totalKits = p.totalKits ?? (p.kits || []).length;
           const stCls = statusBadgeCls(p.status);
           return (
             <div key={p.id} className="bg-card border border-border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-2.5 hover:border-accent transition-colors">

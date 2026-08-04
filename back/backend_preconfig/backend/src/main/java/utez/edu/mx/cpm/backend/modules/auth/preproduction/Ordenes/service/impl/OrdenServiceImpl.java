@@ -133,6 +133,9 @@ public class OrdenServiceImpl implements OrdenService {
     @Override
     public OrdenResponse actualizarPrendas(String id, List<OrdenPrendaRequest> clothes) {
         Orden orden = findEntity(id);
+        if (orden.getPedido().isConfirmado()) {
+            throw new AppException(HttpStatus.CONFLICT, "No se pueden modificar las prendas de una orden de un pedido confirmado.");
+        }
         if (clothes == null || clothes.isEmpty()) {
             throw new AppException(HttpStatus.BAD_REQUEST, "La orden debe tener al menos una prenda.");
         }
