@@ -244,7 +244,7 @@ export default function PedidoDetalleClienteModal({ pedido, categoria, onClose, 
 
   return (
     <div
-      className="modal-overlay visible"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 modal-overlay visible"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div className="modal-box bg-white border border-gray-200 rounded-2xl w-full max-w-2xl shadow-2xl max-h-[85vh] overflow-y-auto">
