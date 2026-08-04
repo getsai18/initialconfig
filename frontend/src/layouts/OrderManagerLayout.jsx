@@ -13,12 +13,12 @@ import ActividadesModal from '@/modules/auth/preConfig/orders/components/Activid
 import KitModal from '@/modules/auth/preConfig/shared/components/KitModal';
 import KitOrdenesModal from '@/modules/auth/preConfig/shared/components/KitOrdenesModal';
 import LogoutModal from '@/kernel/components/LogoutModal';
-import { areasConfig } from '@/modules/auth/preConfig/data/catalogos';
 import { Sidebar } from './Sidebar';
 import { UserCircle, ClipboardCheck, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/kernel/context/AuthContext';
 import { ConfirmacionesMaterial } from '@/modules/auth/initialConfig/materialCheck/pages/ConfirmacionesMaterial';
 import ClientesService from '@/modules/auth/initialConfig/clientes/services/ClientesService';
+import AreasService from '@/modules/auth/initialConfig/areas/services/AreasService';
 import IncidenciasService from '@/modules/auth/initialConfig/incidents/services/IncidenciasService';
 import PedidosService from '@/modules/auth/preConfig/pedidos/services/PedidosService';
 import OrdenesService from '@/modules/auth/preConfig/orders/services/OrdenesService';
@@ -119,6 +119,17 @@ export default function OrderManagerLayout({ onLogout = null }) {
       .catch(console.warn);
   }, []);
 
+  const [areasCatalogo, setAreasCatalogo] = useState([]);
+
+  useEffect(() => {
+    AreasService.getAll()
+      .then((res) => {
+        const list = Array.isArray(res?.content) ? res.content : [];
+        setAreasCatalogo(list);
+      })
+      .catch(console.warn);
+  }, []);
+
   const incidenciasPendientes = incidencias.filter(i => {
     if (i.resuelta || i.estado === 'resuelta' || i.estado === 'rechazada') return false;
     return true;
@@ -170,8 +181,11 @@ export default function OrderManagerLayout({ onLogout = null }) {
     setClothesData([]);
     setAdjuntosData([]);
     // Seed real: antes quedaba en null y el paso "Áreas" del wizard nunca
-    // renderizaba nada — areasConfig es el catálogo de áreas de producción.
-    setAreasActivas(areasConfig.map((a) => ({ nombre: a.nombre, color: a.color, activa: false, actividades: [] })));
+    // renderizaba nada — areasCatalogo son las áreas reales de /areas
+    // (initialConfig), no un catálogo hardcodeado. El color es solo
+    // decorativo en la UI (Area.java no tiene ese campo) y cae a gris si
+    // no viene definido.
+    setAreasActivas(areasCatalogo.map((a) => ({ nombre: a.nombre, color: a.color, activa: false, actividades: [] })));
     setAreasSecuencia([]);
     setSubstepActual(1);
     setMaxSubstep(1);

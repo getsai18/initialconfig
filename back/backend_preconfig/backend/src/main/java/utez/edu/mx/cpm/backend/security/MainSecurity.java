@@ -57,6 +57,8 @@ public class MainSecurity {
                         // Gestor de Órdenes (preproduction): Pedidos/Kits/Ordenes son datos operativos
                         // propios del Gestor, no catálogo administrativo — a diferencia de /clientes,
                         // aquí MANAGEMENT también puede eliminar.
+                        .requestMatchers(HttpMethod.GET, "/pedidos/**", "/kits/**", "/ordenes/**")
+                        .hasAnyRole("ADMIN", "SUB_ADMIN", "MANAGEMENT")
                         .requestMatchers(HttpMethod.POST, "/pedidos/**", "/kits/**", "/ordenes/**")
                         .hasAnyRole("ADMIN", "SUB_ADMIN", "MANAGEMENT")
                         .requestMatchers(HttpMethod.PUT, "/pedidos/**", "/kits/**", "/ordenes/**")

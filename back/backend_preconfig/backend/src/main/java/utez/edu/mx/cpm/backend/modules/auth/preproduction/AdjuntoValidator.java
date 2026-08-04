@@ -45,7 +45,7 @@ public final class AdjuntoValidator {
         String ext = nombre.contains(".") ? nombre.substring(nombre.lastIndexOf('.') + 1).toLowerCase() : "";
         boolean mimeOk = file.getContentType() != null && ALLOWED_MIME.contains(file.getContentType());
         boolean extOk = ALLOWED_EXT.contains(ext);
-        if (!mimeOk && !extOk) {
+        if (!mimeOk || !extOk) {
             throw new AppException(HttpStatus.BAD_REQUEST, "Tipo no permitido: \"" + nombre + "\". Usa JPG, PNG, PDF, DOCX o TXT.");
         }
     }
