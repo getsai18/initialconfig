@@ -187,7 +187,7 @@ function OrdenCard({ orden, entregas = [], finalizaciones = [] }) {
                   adjunto={adj}
                   index={idx}
                   scope="atencion-cliente-readonly"
-                  onQuitar={() => {}}
+                  onQuitar={() => { }}
                   readonly
                 />
               ))}
@@ -202,13 +202,13 @@ function OrdenCard({ orden, entregas = [], finalizaciones = [] }) {
 function KitGroupCard({ kit, entregas = [], finalizaciones = [] }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border border-slate-200 border-l-4 border-l-slate-400 bg-slate-50 rounded-xl overflow-hidden">
+    <div className="border border-slate-200 border-l-4 border-l-slate-400 bg-slate-50 rounded-xl overflow-hidden shadow-2xs">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-2 px-3 py-3 text-left hover:bg-slate-100 transition-colors"
+        className="w-full flex items-center justify-between gap-2 px-3.5 py-3 text-left hover:bg-slate-100/80 transition-colors"
       >
-        <div className="flex items-center gap-1.5 text-sm font-bold text-slate-700 min-w-0">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-700 min-w-0">
           {open ? (
             <ChevronDown className="w-4 h-4 shrink-0 text-slate-400" />
           ) : (
@@ -219,7 +219,7 @@ function KitGroupCard({ kit, entregas = [], finalizaciones = [] }) {
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-xs text-slate-500 hidden sm:inline">{kit.ordenes.length} orden{kit.ordenes.length !== 1 ? 'es' : ''}</span>
-          <span className="text-xs font-medium text-slate-600 bg-white px-2 py-0.5 rounded-full border border-slate-200 shadow-sm">
+          <span className="text-xs font-medium text-slate-600 bg-white px-2 py-0.5 rounded-full border border-slate-200 shadow-2xs">
             {kit.pct}% completado
           </span>
         </div>
@@ -257,10 +257,10 @@ export default function PedidoDetalleClienteModal({ pedido, categoria, onClose, 
                   {categoriaLabel(categoria)}
                 </span>
               </div>
-              <h2 className="text-base font-bold text-gray-900 truncate mb-1.5">
+              <h2 className="text-base font-bold text-gray-900 break-words mb-1.5 pr-2">
                 {pedido.equipo || pedido.nombre} 
                 {pedido.representante && (
-                  <span className="text-gray-500 font-medium text-base ml-2 hidden sm:inline">
+                  <span className="text-gray-500 font-medium text-sm sm:text-base ml-2 inline-block">
                     — {pedido.representante}
                   </span>
                 )}
