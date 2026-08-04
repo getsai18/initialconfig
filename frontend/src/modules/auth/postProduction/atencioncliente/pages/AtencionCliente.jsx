@@ -8,8 +8,22 @@ import { categoriaDe, categoriaLabel, categoriaBadgeCls, calcDiasEntrega, puedeV
 import { contarActividadesConfirmadas } from '../utils/progreso';
 import { ClipboardList, Clock, PackageCheck, CheckCircle2, Search, X, ShieldCheck } from 'lucide-react';
 import ClientesService from '@/modules/auth/initialConfig/clientes/services/ClientesService';
-import { getDoc, setDoc } from '@/modules/auth/preConfig/app/storage';
-import { db } from '@/modules/auth/preConfig/app/db';
+async function getDoc(key, fallback = []) {
+  try {
+    const item = localStorage.getItem(key);
+    return item ? JSON.parse(item) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+async function setDoc(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch (e) {
+    console.warn('localStorage error:', e);
+  }
+}
 
 const PAGE_SIZE = 9;
 
